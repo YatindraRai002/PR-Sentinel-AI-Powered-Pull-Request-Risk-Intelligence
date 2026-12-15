@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10151d">
+  <title>PatchScope — Pull request risk preview</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #10151d;
+      color: #edf2f7;
+      font-synthesis: none;
+      --muted: #9aa8b8;
+      --panel: #171f2a;
+      --border: #2a3544;
+      --green: #60d5a4;
+      --yellow: #f2c66d;
+      --red: #ff7d79;
+      --blue: #8db9ff;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; }
+    button, textarea { font: inherit; }
+    button { cursor: pointer; }
+    .shell { width: min(1160px, calc(100% - 40px)); margin: 0 auto; }
+    header { border-bottom: 1px solid var(--border); }
+    .topbar { height: 72px; display: flex; align-items: center; justify-content: space-between; }
+    .brand { display: flex; gap: 11px; align-items: center; font-weight: 750; letter-spacing: -.03em; }
+    .brand-mark { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: #10151d; background: var(--green); font-size: 15px; }
+    .prototype { color: var(--yellow); border: 1px solid #6b5933; background: #2b261c; border-radius: 99px; padding: 6px 10px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+    main { padding: 48px 0 64px; }
+    .intro { max-width: 720px; margin-bottom: 30px; }
+    .eyebrow { color: var(--green); font-size: 12px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; }
+    h1 { margin: 12px 0 10px; font-size: clamp(32px, 5vw, 48px); line-height: 1.08; letter-spacing: -.045em; }
+    .intro p { color: var(--muted); line-height: 1.65; margin: 0; }
+    .notice { margin-top: 16px; padding: 12px 14px; border: 1px solid #604f2b; border-radius: 9px; color: #ddc990; background: #211f1a; font-size: 12px; line-height: 1.5; }
+    .workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(310px, .82fr); gap: 18px; align-items: start; }
+    .panel { border: 1px solid var(--border); background: var(--panel); border-radius: 13px; overflow: hidden; }
+    .panel-head { padding: 17px 19px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    h2 { font-size: 14px; margin: 0; letter-spacing: -.01em; }
+    .panel-subtitle { color: var(--muted); font-size: 12px; margin-top: 5px; }
+    .text-button { color: var(--blue); border: 0; background: transparent; padding: 5px 0; font-size: 12px; font-weight: 650; }
+    .editor-wrap { padding: 15px; }
+    textarea { display: block; width: 100%; height: 330px; resize: vertical; border: 1px solid var(--border); border-radius: 8px; padding: 14px; background: #0e141b; color: #dce5ef; line-height: 1.55; font: 12px/1.6 "Cascadia Code", Consolas, monospace; tab-size: 2; }
+    textarea:focus { outline: 2px solid #5379aa; outline-offset: 1px; }
+    .editor-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 13px; }
+    .editor-actions { display: flex; gap: 8px; }
+    .hint { color: var(--muted); font-size: 11px; }
+    .primary { border: 0; border-radius: 8px; padding: 10px 15px; color: #0c1713; background: var(--green); font-weight: 750; font-size: 12px; }
+    .primary:hover { background: #7de4b9; }
+    .secondary { border: 1px solid var(--border); border-radius: 8px; padding: 10px 13px; color: #dce5ef; background: #202a36; font-weight: 650; font-size: 12px; }
+    .secondary:hover { background: #2a3746; }
+    .results-empty { padding: 27px 22px 30px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .results { display: none; }
+    .score-row { padding: 21px; display: flex; align-items: center; gap: 18px; border-bottom: 1px solid var(--border); }
+    .score-ring { --score: 0%; width: 82px; height: 82px; flex: 0 0 82px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(var(--score-color) var(--score), #2b3542 0); position: relative; }
+    .score-ring:before { content: ""; position: absolute; inset: 6px; border-radius: 50%; background: var(--panel); }
+    .score-number { position: relative; font-size: 24px; font-weight: 780; letter-spacing: -.04em; }
+    .score-copy strong { display: block; font-size: 17px; }
+    .score-copy span { display: block; margin-top: 5px; color: var(--muted); font-size: 12px; }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--border); border-bottom: 1px solid var(--border); }
+    .metric { padding: 13px 15px; background: var(--panel); }
+    .metric strong { display: block; font-size: 16px; }
+    .metric span { color: var(--muted); font-size: 10px; }
+    .result-section { padding: 18px 20px; border-bottom: 1px solid var(--border); }
+    .result-section:last-child { border-bottom: 0; }
+    .section-title { margin: 0 0 12px; font-size: 11px; color: #bdc9d7; letter-spacing: .09em; text-transform: uppercase; }
+    .factor-list, .impact-list, .counter-list { display: grid; gap: 10px; }
+    .factor, .impact, .counter { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; font-size: 12px; line-height: 1.45; }
+    .factor strong, .impact strong { display: block; font-size: 12px; font-weight: 650; }
+    .factor small, .impact small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; }
+    .level { flex: 0 0 auto; font-size: 10px; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; }
+    .level.high { color: var(--red); }
+    .level.medium { color: var(--yellow); }
+    .level.low { color: var(--blue); }
+    .recommendation { padding: 13px; border: 1px solid #315941; border-radius: 8px; background: #172820; color: #c8e9d8; font-size: 12px; line-height: 1.55; }
+    .recommendation strong { display: block; margin-bottom: 5px; color: var(--green); }
+    .counter { display: block; padding: 10px 11px; border: 1px solid var(--border); border-radius: 7px; color: #cbd6e2; }
+    .counter b { color: var(--green); font-weight: 700; }
+    .diff-panel { margin-top: 18px; display: none; }
+    .diff-legend { display: flex; gap: 14px; color: var(--muted); font-size: 10px; }
+    .legend-mark { color: var(--red); }
+    .diff-output { padding: 10px 0; max-height: 410px; overflow: auto; font: 11px/1.65 "Cascadia Code", Consolas, monospace; }
+    .diff-line { display: flex; min-width: max-content; padding: 0 14px; white-space: pre; }
+    .diff-line .line-no { display: inline-block; width: 36px; padding-right: 10px; color: #738092; text-align: right; user-select: none; }
+    .diff-line.add { color: #a6e3c3; background: #173025; }
+    .diff-line.del { color: #f1a5a1; background: #351f24; }
+    .diff-line.risky { box-shadow: inset 3px 0 var(--red); }
+    .diff-line.meta { color: #8db9ff; }
+    .empty-small { color: var(--muted); font-size: 11px; }
+    footer { padding: 15px 0 30px; border-top: 1px solid var(--border); color: #748194; font-size: 10px; line-height: 1.5; }
+    @media (max-width: 760px) {
+      .shell { width: min(100% - 24px, 620px); }
+      main { padding-top: 32px; }
+      .workspace { grid-template-columns: 1fr; }
+      .topbar { height: 62px; }
+      textarea { height: 270px; }
+    }
+    @media (max-width: 420px) {
+      .editor-footer { align-items: flex-start; flex-direction: column; }
+      .editor-actions { width: 100%; }
+      .editor-actions button { flex: 1; }
+      .score-row { padding: 17px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="shell topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">P</span> PatchScope</div>
+      <span class="prototype">Research prototype</span>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="intro">
+      <div class="eyebrow">Change risk preview</div>
+      <h1>Know what to look at<br>before you merge.</h1>
+      <p>Paste a unified Git diff to inspect change signals, potentially affected files, and lines worth a closer review.</p>
+      <div class="notice"><strong>Two analysis modes.</strong> Local heuristic analysis stays in your browser. Trained-model analysis sends the diff to the local API and applies a function-defect classifier; it is not a PR regression probability.</div>
+    </section>
+    <div class="workspace">
+      <section class="panel" aria-labelledby="input-heading">
+        <div class="panel-head">
+          <div><h2 id="input-heading">Pull request diff</h2><div class="panel-subtitle">Paste a unified diff from GitHub</div></div>
+          <button class="text-button" id="sample-button" type="button">Load sample</button>
+        </div>
+        <div class="editor-wrap">
+          <label for="diff-input" class="hint">Diff content</label>
+          <textarea id="diff-input" spellcheck="false" aria-describedby="diff-hint" placeholder="Paste your diff here, including file headers and +/- change lines..."></textarea>
+          <div class="editor-footer">
+            <span class="hint" id="diff-hint">Model mode requires the local API and a trained model.</span>
+            <div class="editor-actions">
+              <button class="secondary" id="analyze-button" type="button">Local heuristic</button>
+              <button class="primary" id="api-button" type="button">Analyze with model <span aria-hidden="true">→</span></button>
+            </div>
+          </div>
+          <p class="hint" id="error-message" role="alert" hidden></p>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="results-heading">
+        <div class="panel-head">
+          <div><h2 id="results-heading">Analysis overview</h2><div class="panel-subtitle">Inspect score semantics before interpreting results</div></div>
+        </div>
+        <div class="results-empty" id="empty-state">Your analysis will appear here. Start with a unified diff or load the sample to explore the prototype.</div>
+        <div class="results" id="results" aria-live="polite">
+          <div class="score-row">
+            <div class="score-ring" id="score-ring"><span class="score-number" id="score-number">0</span></div>
+            <div class="score-copy"><strong id="risk-label">—</strong><span id="score-caption">Illustrative heuristic score / 100</span></div>
+          </div>
+          <div class="metrics" id="metrics"></div>
+          <div class="result-section"><h3 class="section-title">Risk signals</h3><div class="factor-list" id="factors"></div></div>
+          <div class="result-section"><h3 class="section-title" id="impact-title">Changed files</h3><div class="impact-list" id="impacts"></div></div>
+          <div class="result-section"><h3 class="section-title">Review suggestion</h3><div class="recommendation" id="recommendation"></div></div>
+          <div class="result-section"><h3 class="section-title">What-if signal removal</h3><div class="counter-list" id="counterfactuals"></div></div>
+        </div>
+      </section>
+    </div>
+    <section class="panel diff-panel" id="diff-panel" aria-labelledby="highlight-heading">
+      <div class="panel-head">
+        <div><h2 id="highlight-heading">Change localization</h2><div class="panel-subtitle">Marked lines contain heuristic risk keywords</div></div>
+        <div class="diff-legend"><span><span class="legend-mark">▏</span> Review closely</span><span>Local line numbers</span></div>
+      </div>
+      <div class="diff-output" id="diff-output" aria-label="Diff with risk-highlighted lines"></div>
+    </section>
+  </main>
+  <footer>
+    <div class="shell">PatchScope prototype · Model analysis sends diffs only to your local API. The dataset labels functions, not pull requests; neither model nor heuristic output establishes merge safety.</div>
+  </footer>
+  <script>
+    "use strict";
+
+    const sampleDiff = `diff --git a/src/auth/session.js b/src/auth/session.js
+index 5ca12..7b9df 100644
+--- a/src/auth/session.js
++++ b/src/auth/session.js
+@@ -3,7 +3,11 @@
+ const db = require("../db");
+ function createSession(userId, token) {
+-  return db.query("SELECT id FROM sessions WHERE user_id = " + userId);
++  if (!token || token.length < 16) {
++    throw new Error("Invalid token");
++  }
++  const query = "SELECT id FROM sessions WHERE user_id = ?";
++  return db.query(query, [userId]);
+ }
+diff --git a/src/billing/invoice.js b/src/billing/invoice.js
+index 7b992..8d22c 100644
+--- a/src/billing/invoice.js
++++ b/src/billing/invoice.js
+@@ -12,3 +12,6 @@
+ function total(items) {
++  if (!items) return 0;
++  const subtotal = items.reduce((sum, item) => sum + item.price, 0);
++  return Math.round(subtotal * 100) / 100;
+ }`;
+
+    const patterns = [
+      { id: "security", title: "Security-sensitive logic", expression: /\b(auth(?:entication|orization)?|password|token|permission|credential|session)\b/i, weight: 28, severity: "high", detail: "Authentication, credentials, or access-control terms changed." },
+      { id: "database", title: "Database or schema change", expression: /\b(sql|query|database|db\.|migration|schema|transaction)\b/i, weight: 20, severity: "medium", detail: "Database access or schema-related terms changed." },
+      { id: "dependencies", title: "Dependency or API surface", expression: /^\s*[+-]\s*(?:import\b|from\s+['"]|require\s*\()|\b(?:export|public|interface)\b/i, weight: 12, severity: "medium", detail: "Imports, exports, or public-facing declarations changed." },
+      { id: "complexity", title: "Control-flow change", expression: /\b(if|else|for|while|switch|catch|try|await)\b|&&|\|\|/i, weight: 12, severity: "medium", detail: "Conditional, loop, exception, or asynchronous control flow changed." },
+      { id: "churn", title: "Large change size", expression: null, weight: 16, severity: "medium", detail: "A high volume of added or removed lines can make review harder." },
+      { id: "tests", title: "No test changes detected", expression: null, weight: 18, severity: "medium", detail: "The diff does not appear to touch a test or spec file." }
+    ];
+
+    const input = document.getElementById("diff-input");
+    const errorMessage = document.getElementById("error-message");
+
+    function parseDiff(text) {
+      const files = [];
+      let current = null;
+      let oldLine = 0;
+      let newLine = 0;
+      let additions = 0;
+      let deletions = 0;
+      const changed = [];
+
+      for (const line of text.split(/\r?\n/)) {
+        if (line.startsWith("diff --git ")) {
+          const match = line.match(/^diff --git a\/(.+?) b\/(.+)$/);
+          current = { path: match ? match[2] : line.slice("diff --git ".length), lines: [], additions: 0, deletions: 0 };
+          files.push(current);
+          continue;
+        }
+        if (!current) continue;
+        if (line.startsWith("@@ ")) {
+          const hunk = line.match(/@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
+          if (hunk) {
+            oldLine = Number(hunk[1]);
+            newLine = Number(hunk[2]);
+          }
+          current.lines.push({ text: line, type: "meta", oldLine: null, newLine: null });
+          continue;
+        }
+        if (line.startsWith("+++") || line.startsWith("---") || line.startsWith("\\ No newline")) continue;
+        if (line.startsWith("+")) {
+          additions++;
+          current.additions++;
+          const entry = { text: line, type: "add", oldLine: null, newLine: newLine++ };
+          entry.risks = lineRisks(line);
+          current.lines.push(entry);
+          changed.push({ ...entry, path: current.path });
+        } else if (line.startsWith("-")) {
+          deletions++;
+          current.deletions++;
+          const entry = { text: line, type: "del", oldLine: oldLine++, newLine: null };
+          entry.risks = lineRisks(line);
+          current.lines.push(entry);
+          changed.push({ ...entry, path: current.path });
+        } else if (line.startsWith(" ")) {
+          oldLine++;
+          newLine++;
+          current.lines.push({ text: line, type: "context", oldLine: oldLine - 1, newLine: newLine - 1 });
+        }
+      }
+      return { files, changed, additions, deletions };
+    }
+
+    function lineRisks(line) {
+      return patterns.filter(pattern => pattern.expression && pattern.expression.test(line));
+    }
+
+    function analyze(text) {
+      const parsed = parseDiff(text);
+      if (!parsed.files.length || !parsed.changed.length) {
+        throw new Error("No changed lines found. Paste a unified diff that includes file headers and + or - lines.");
+      }
+
+      const testChanged = parsed.files.some(file => /(?:^|\/)(?:__tests__\/|tests?\/|[^/]*\.(?:test|spec)\.)/i.test(file.path));
+      const changedLines = parsed.additions + parsed.deletions;
+      const total = Math.min(100,
+        (parsed.changed.some(line => line.risks.some(risk => risk.id === "security")) ? 28 : 0) +
+        (parsed.changed.some(line => line.risks.some(risk => risk.id === "database")) ? 20 : 0) +
+        (parsed.changed.some(line => line.risks.some(risk => risk.id === "dependencies")) ? 12 : 0) +
+        (parsed.changed.some(line => line.risks.some(risk => risk.id === "complexity")) ? 12 : 0) +
+        (changedLines >= 60 ? 16 : changedLines >= 30 ? 8 : 0) +
+        (testChanged ? 0 : 18));
+
+      const found = [];
+      const seen = new Set();
+      for (const line of parsed.changed) {
+        for (const risk of line.risks) {
+          if (!seen.has(risk.id)) {
+            seen.add(risk.id);
+            found.push(risk);
+          }
+        }
+      }
+      if (changedLines >= 30) {
+        found.push({ ...patterns.find(pattern => pattern.id === "churn"), severity: changedLines >= 60 ? "high" : "medium", detail: `${changedLines} lines changed across the diff.` });
+      }
+      if (!testChanged) found.push(patterns.find(pattern => pattern.id === "tests"));
+
+      return { ...parsed, changedLines, testChanged, score: total, factors: found };
+    }
+
+    function escapeHtml(value) {
+      return value.replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
+    }
+
+    function riskFor(score) {
+      if (score >= 60) return { label: "High risk signals", color: "var(--red)" };
+      if (score >= 30) return { label: "Moderate risk signals", color: "var(--yellow)" };
+      return { label: "Lower risk signals", color: "var(--green)" };
+    }
+
+    function render(result) {
+      const risk = riskFor(result.score);
+      document.getElementById("empty-state").style.display = "none";
+      document.getElementById("results").style.display = "block";
+      document.getElementById("score-number").textContent = result.score;
+      document.getElementById("risk-label").textContent = risk.label;
+      document.getElementById("score-caption").textContent = "Illustrative heuristic score / 100";
+      document.getElementById("impact-title").textContent = "Changed files (no dependency graph)";
+      const ring = document.getElementById("score-ring");
+      ring.style.setProperty("--score", `${result.score}%`);
+      ring.style.setProperty("--score-color", risk.color);
+      document.getElementById("metrics").innerHTML = [
+        `<div class="metric"><strong>${result.files.length}</strong><span>FILES</span></div>`,
+        `<div class="metric"><strong>+${result.additions} / −${result.deletions}</strong><span>ADDED / REMOVED</span></div>`,
+        `<div class="metric"><strong>${result.changedLines}</strong><span>LINES CHANGED</span></div>`
+      ].join("");
+
+      document.getElementById("factors").innerHTML = result.factors.length
+        ? result.factors.map(factor => `<div class="factor"><div><strong>${escapeHtml(factor.title)}</strong><small>${escapeHtml(factor.detail)}</small></div><span class="level ${factor.severity}">${factor.severity}</span></div>`).join("")
+        : `<p class="empty-small">No configured risk signals matched. This does not mean the change is safe.</p>`;
+
+      const scoredFiles = result.files.map(file => {
+        const risks = new Set(file.lines.flatMap(line => line.risks || []).map(item => item.id));
+        const weight = Array.from(risks).reduce((sum, id) => sum + (patterns.find(pattern => pattern.id === id)?.weight || 0), 0);
+        return { ...file, risks: Array.from(risks), weight };
+      }).sort((a, b) => b.weight - a.weight);
+      document.getElementById("impacts").innerHTML = scoredFiles.map(file => {
+        const matching = file.risks.map(id => patterns.find(pattern => pattern.id === id)?.title).filter(Boolean);
+        const summary = matching.length ? matching.join(" · ") : "Changed file; inspect callers and tests";
+        const label = file.weight >= 28 ? "high" : file.weight ? "medium" : "low";
+        return `<div class="impact"><div><strong>${escapeHtml(file.path)}</strong><small>${escapeHtml(summary)}</small></div><span class="level ${label}">${label}</span></div>`;
+      }).join("");
+
+      document.getElementById("recommendation").innerHTML = `<strong>Review aid only</strong>${recommendationFor(result)}`;
+      const counterfactuals = result.factors.filter(factor => factor.id !== "tests").slice(0, 3).map(factor => {
+        const lowerScore = Math.max(0, result.score - factor.weight);
+        return `<div class="counter">If the <b>${escapeHtml(factor.title.toLowerCase())}</b> signal were absent, this heuristic score would be ${lowerScore}/100 (−${Math.min(factor.weight, result.score)}). This is a rule toggle, not a code edit or model counterfactual.</div>`;
+      });
+      document.getElementById("counterfactuals").innerHTML = counterfactuals.length ? counterfactuals.join("") : `<p class="empty-small">No removable code-signal factors were detected.</p>`;
+      renderDiff(result.files);
+    }
+
+    function renderModelResponse(response) {
+      const predictions = response.changed_files.filter(file => typeof file.defect_likelihood === "number");
+      const meanProbability = predictions.length
+        ? predictions.reduce((sum, file) => sum + file.defect_likelihood, 0) / predictions.length
+        : null;
+      const score = meanProbability === null ? 0 : Math.round(meanProbability * 100);
+      const color = score >= 66 ? "var(--red)" : score >= 33 ? "var(--yellow)" : "var(--green)";
+      document.getElementById("empty-state").style.display = "none";
+      document.getElementById("results").style.display = "block";
+      document.getElementById("score-number").textContent = meanProbability === null ? "—" : score;
+      document.getElementById("risk-label").textContent = meanProbability === null
+        ? "No added code to score"
+        : "Mean added-snippet model output";
+      document.getElementById("score-caption").textContent = "Function-defect label only; not PR regression probability";
+      document.getElementById("score-ring").style.setProperty("--score", `${score}%`);
+      document.getElementById("score-ring").style.setProperty("--score-color", color);
+      document.getElementById("impact-title").textContent = "Changed files (not inferred dependency impact)";
+      document.getElementById("metrics").innerHTML = [
+        `<div class="metric"><strong>${response.summary.files_changed}</strong><span>FILES CHANGED</span></div>`,
+        `<div class="metric"><strong>+${response.summary.additions} / −${response.summary.deletions}</strong><span>ADDED / REMOVED</span></div>`,
+        `<div class="metric"><strong>${predictions.length}</strong><span>SNIPPETS SCORED</span></div>`
+      ].join("");
+
+      const localized = response.changed_files.flatMap(file => file.localized_lines);
+      const signalNames = Array.from(new Set(localized.flatMap(line => line.signals)));
+      document.getElementById("factors").innerHTML = signalNames.length
+        ? signalNames.map(name => `<div class="factor"><div><strong>${escapeHtml(name.replaceAll("-", " "))}</strong><small>Keyword-based changed-line marker; not a model explanation.</small></div><span class="level medium">heuristic</span></div>`).join("")
+        : `<p class="empty-small">No configured localization keywords matched.</p>`;
+
+      document.getElementById("impacts").innerHTML = response.changed_files.map(file => {
+        const probability = typeof file.defect_likelihood === "number"
+          ? `${(file.defect_likelihood * 100).toFixed(1)}% function-defect output`
+          : "No added lines to score";
+        const band = file.band === "not-scored" ? "low" : file.band;
+        return `<div class="impact"><div><strong>${escapeHtml(file.path)}</strong><small>+${file.added_lines} / −${file.removed_lines} lines · ${probability}</small></div><span class="level ${band}">${escapeHtml(file.band)}</span></div>`;
+      }).join("");
+      document.getElementById("recommendation").innerHTML = `<strong>Review aid only</strong>${response.recommendations.map(escapeHtml).join(" ")}`;
+      document.getElementById("counterfactuals").innerHTML = `<p class="empty-small">The classifier does not support code-edit counterfactuals. ${escapeHtml(response.warning)}</p>`;
+
+      renderDiff(parseDiff(input.value).files);
+    }
+
+    function recommendationFor(result) {
+      const ids = new Set(result.factors.map(factor => factor.id));
+      const actions = [];
+      if (ids.has("security")) actions.push("review authentication and authorization behavior");
+      if (ids.has("database")) actions.push("verify query behavior and database integration tests");
+      if (!result.testChanged) actions.push("add or run focused tests for the changed paths");
+      if (ids.has("dependencies")) actions.push("check callers and compatibility for changed interfaces");
+      if (!actions.length) actions.push("review the changed paths and run the project's relevant test suite");
+      return `Consider whether to ${actions.join("; ")}.`;
+    }
+
+    function renderDiff(files) {
+      const output = document.getElementById("diff-output");
+      output.innerHTML = files.map(file => file.lines.map(line => {
+        const lineNumber = line.newLine ?? line.oldLine ?? "";
+        const safeLine = escapeHtml(line.text);
+        const classNames = ["diff-line", line.type, line.risks && line.risks.length ? "risky" : ""].filter(Boolean).join(" ");
+        const marker = line.risks && line.risks.length ? " ▏" : "";
+        return `<div class="${classNames}" title="${line.risks && line.risks.length ? "Review: " + escapeHtml(line.risks.map(item => item.title).join(", ")) : ""}"><span class="line-no">${lineNumber}</span><span>${safeLine}${marker}</span></div>`;
+      }).join("")).join("");
+      document.getElementById("diff-panel").style.display = "block";
+    }
+
+    document.getElementById("analyze-button").addEventListener("click", () => {
+      errorMessage.hidden = true;
+      try {
+        render(analyze(input.value));
+      } catch (error) {
+        errorMessage.textContent = error.message;
+        errorMessage.hidden = false;
+      }
+    });
+
+    document.getElementById("api-button").addEventListener("click", async event => {
+      errorMessage.hidden = true;
+      const button = event.currentTarget;
+      button.disabled = true;
+      button.textContent = "Analyzing…";
+      try {
+        const response = await fetch("http://127.0.0.1:8000/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ diff: input.value })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || `API request failed (${response.status})`);
+        renderModelResponse(data);
+      } catch (error) {
+        errorMessage.textContent = error.message;
+        errorMessage.hidden = false;
+      } finally {
+        button.disabled = false;
+        button.innerHTML = 'Analyze with model <span aria-hidden="true">→</span>';
+      }
+    });
+
+    document.getElementById("sample-button").addEventListener("click", () => {
+      input.value = sampleDiff;
+      errorMessage.hidden = true;
+      render(analyze(sampleDiff));
+    });
+  </script>
+</body>
+</html>
