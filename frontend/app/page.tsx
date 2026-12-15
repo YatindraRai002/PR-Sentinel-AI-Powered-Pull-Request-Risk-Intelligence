@@ -45,7 +45,9 @@ index 5ca12..7b9df 100644
 +    return db_query(query, token);
  }`;
 
-const apiBase = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+const apiBase =
+  process.env.NEXT_PUBLIC_API_URL ??
+  (process.env.NODE_ENV === "development" ? "http://127.0.0.1:8000" : "");
 
 export default function Home() {
   const [diff, setDiff] = useState("");
@@ -58,6 +60,9 @@ export default function Home() {
     setAnalysis(null);
     setLoading(true);
     try {
+      if (!apiBase) {
+        throw new Error("Set NEXT_PUBLIC_API_URL to the deployed backend URL.");
+      }
       const response = await fetch(`${apiBase}/analyze`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -124,7 +129,7 @@ export default function Home() {
             spellCheck={false}
           />
           <div className="editor-actions">
-            <span>Sent only to {apiBase}</span>
+            <span>{apiBase ? `Sent only to ${apiBase}` : "Backend URL not configured"}</span>
             <button className="primary" disabled={loading || !diff.trim()} onClick={analyze} type="button">
               {loading ? "Analyzing…" : "Analyze with model"}
             </button>

@@ -43,15 +43,21 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="PatchScope API", version="0.2.0", lifespan=lifespan)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
+configured_origins = os.getenv("CORS_ORIGINS")
+allowed_origins = (
+    [origin.strip().rstrip("/") for origin in configured_origins.split(",") if origin.strip()]
+    if configured_origins
+    else [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:8000",
         "http://127.0.0.1:8000",
         "null",
-    ],
+    ]
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=allowed_origins,
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )

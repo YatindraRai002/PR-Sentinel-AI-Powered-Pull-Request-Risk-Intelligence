@@ -20,9 +20,9 @@ from backend.app.features import FEATURE_NAMES, extract_features
 from backend.app.model import HybridCodeClassifier
 
 
-ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = ROOT / "data" / "raw"
-DEFAULT_OUTPUT = ROOT / "backend" / "artifacts" / "codebert-hybrid"
+BACKEND_ROOT = Path(__file__).resolve().parent
+DATA_DIR = BACKEND_ROOT / "data" / "raw"
+DEFAULT_OUTPUT = BACKEND_ROOT / "artifacts" / "codebert-hybrid"
 MODEL_NAME = "microsoft/codebert-base"
 
 
