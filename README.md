@@ -1,4 +1,4 @@
-# PatchScope
+#PR-Sentinel
 
 PatchScope is organized as a small monorepo:
 
