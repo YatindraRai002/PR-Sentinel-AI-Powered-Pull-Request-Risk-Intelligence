@@ -1,4 +1,4 @@
-# PatchScope
+#PR-Sentinel
 
 PatchScope includes a browser dashboard and a FastAPI backend for experimenting with code-defect signals.
 
